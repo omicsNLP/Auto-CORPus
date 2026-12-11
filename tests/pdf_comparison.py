@@ -48,12 +48,14 @@ REGENERATE_HINT = (
 
 _MAX_SPANS_SHOWN = 10
 _MAX_SPAN_CHARS = 200
+_HTML_LINE_BREAK = re.compile(r"<br\s*/?>", re.IGNORECASE)
 _MARKDOWN_SYMBOLS = re.compile(r"[*_#>`|\\]+")
 
 
 def normalise_words(text: str) -> list[str]:
-    """Split text into words, ignoring whitespace and markdown formatting symbols."""
+    """Split text into words, ignoring whitespace, HTML breaks and markdown symbols."""
     text = unicodedata.normalize("NFKC", text)
+    text = _HTML_LINE_BREAK.sub(" ", text)
     return _MARKDOWN_SYMBOLS.sub(" ", text).split()
 
 

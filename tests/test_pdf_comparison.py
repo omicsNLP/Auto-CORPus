@@ -94,11 +94,12 @@ _EXPECTED_TABLES = _tables(
 
 
 def test_normalise_words():
-    """Whitespace and markdown symbols are ignored."""
-    assert normalise_words("  ## **Bold**\n\n> quoted\ttext  ") == [
+    """Whitespace, HTML line breaks and markdown symbols are ignored."""
+    assert normalise_words("  ## **Bold**\n\n> quoted<br>text<br/>here\t ") == [
         "Bold",
         "quoted",
         "text",
+        "here",
     ]
 
 
