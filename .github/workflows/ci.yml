@@ -33,18 +33,19 @@ jobs:
       - name: Install pywin32 on Windows
         if: runner.os == 'Windows'
         run: poetry add pywin32
-      - name: Show CPU info
-        # The PDF tests use ML models whose output can vary slightly between CPU
-        # types, so log the CPU to help diagnose any differences between runners.
+      - name: Pin CPU code paths for ML models
+        # The PDF tests use ML models whose output can vary slightly between the
+        # different x86 CPUs that Linux runners land on (e.g. with or without
+        # AVX-512). Make PyTorch and MKL use the same code paths on all of them,
+        # and log the CPU to help diagnose any remaining differences. Only done
+        # on Linux, as these settings are x86-specific and macOS runners are ARM.
         if: runner.os == 'Linux'
-        run: lscpu | grep -E 'Model name|Vendor ID|Flags' || true
+        run: |
+          lscpu | grep -E 'Model name|Vendor ID|Flags' || true
+          echo "ATEN_CPU_CAPABILITY=avx2" >> "$GITHUB_ENV"
+          echo "MKL_CBWR=COMPATIBLE" >> "$GITHUB_ENV"
       - name: Run tests
         run: poetry run pytest --skip-ci-macos --skip-ci-windows
-        env:
-          # Make PyTorch and MKL use the same numerical code paths on all CPUs
-          # (e.g. with or without AVX-512), so ML model output is more consistent.
-          ATEN_CPU_CAPABILITY: avx2
-          MKL_CBWR: COMPATIBLE
       - name: Upload coverage reports to Codecov
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.13' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'pre-commit-ci[bot]' }}
         uses: codecov/codecov-action@v6
