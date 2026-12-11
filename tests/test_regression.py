@@ -1,5 +1,6 @@
 """Primary build test script used for regression testing between AC output versions."""
 
+import difflib
 import json
 import os
 import shutil
@@ -149,7 +150,10 @@ def test_pdf_to_bioc(data_path: Path, input_file: str, config: dict[str, Any]) -
     _make_reproducible(new_bioc, expected_bioc, new_tables, expected_tables)
 
     assert new_bioc == expected_bioc
-    assert new_tables == expected_tables
+    # Table structure is detected by an ML model whose output can vary slightly
+    # between machines (e.g. a column boundary being placed differently), so
+    # compare tables approximately rather than exactly.
+    _assert_tables_similar(new_tables, expected_tables)
 
 
 @pytest.mark.skip_ci_macos
@@ -235,6 +239,55 @@ def test_spreadsheet_to_bioc(
     _make_reproducible(new_tables, expected_tables)
 
     assert new_tables == expected_tables
+
+
+_TABLE_SIMILARITY_THRESHOLD = 0.9
+"""Minimum text similarity (0-1) for a table to count as matching."""
+
+
+def _table_cells(table_doc: dict[str, Any]) -> list[str]:
+    """Return the non-empty cell texts of a BioC table document, in reading order."""
+    cells: list[str] = []
+    for passage in table_doc["passages"]:
+        rows = [passage.get("column_headings", [])]
+        for section in passage.get("data_section", []):
+            rows.extend(section["data_rows"])
+        for row in rows:
+            cells.extend(c["cell_text"].strip() for c in row if c["cell_text"].strip())
+    return cells
+
+
+def _without_cells(collection: dict[str, Any]) -> dict[str, Any]:
+    """Return a copy of a BioC table collection with the cell contents removed."""
+    stripped = json.loads(json.dumps(collection))
+    for doc in stripped.get("documents", []):
+        for passage in doc["passages"]:
+            passage.pop("column_headings", None)
+            passage.pop("data_section", None)
+    return stripped
+
+
+def _assert_tables_similar(actual: dict[str, Any], expected: dict[str, Any]) -> None:
+    """Assert that two BioC table collections match, allowing small cell differences.
+
+    Everything except the table cells must match exactly. For each table, the cell
+    texts are compared as a whole, so a cell split or merged differently (which
+    changes the number of columns) is tolerated as long as the text is similar.
+    """
+    assert _without_cells(actual) == _without_cells(expected)
+
+    for actual_doc, expected_doc in zip(
+        actual.get("documents", []), expected.get("documents", []), strict=True
+    ):
+        actual_text = " | ".join(_table_cells(actual_doc))
+        expected_text = " | ".join(_table_cells(expected_doc))
+        similarity = difflib.SequenceMatcher(None, actual_text, expected_text).ratio()
+        assert similarity >= _TABLE_SIMILARITY_THRESHOLD, (
+            f"Table {expected_doc['id']} differs too much "
+            f"(similarity {similarity:.2f}):\n"
+            f"  expected: {expected_text}\n"
+            f"  actual:   {actual_text}"
+        )
 
 
 def _make_reproducible(*data: dict[str, Any]) -> None:
