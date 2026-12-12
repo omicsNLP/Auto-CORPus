@@ -22,9 +22,12 @@ def _get_pdf_converter() -> PdfConverter | None:
     global _pdf_converter
     if _pdf_converter is None:
         try:
-            # Load the PDF models
+            # Load the PDF models. Raise common_element_threshold from Marker's
+            # default 0.2 to 0.5 so multi-page repeated forms aren't stripped as
+            # running headers/footers while alternating journal headers still are.
             _pdf_converter = PdfConverter(
                 artifact_dict=create_model_dict(),
+                config={"common_element_threshold": 0.5},
             )
         except Exception as e:
             logger.error(f"Error loading PDF models: {e}")
