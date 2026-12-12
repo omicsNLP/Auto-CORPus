@@ -159,9 +159,11 @@ def handle_defined_by(config: dict[str, Any], soup: BeautifulSoup) -> list[Tag]:
         bs_attrs = parse_configs(definition)
         new_matches = []  # type: ignore[var-annotated]
         if bs_attrs["name"] or bs_attrs["attrs"]:
+            # Preserve pre-4.14 BeautifulSoup behavior where attrs=None only
+            # matched elements without a class attribute.
             new_matches = soup.find_all(
                 bs_attrs["name"] if bs_attrs["name"] else None,
-                bs_attrs["attrs"] if bs_attrs["attrs"] else None,
+                bs_attrs["attrs"] if bs_attrs["attrs"] else {"class": None},
             )
             if new_matches:
                 new_matches = [x for x in new_matches if x.text]
@@ -223,20 +225,21 @@ def handle_not_tables(
             response_addition: dict[str, Tag | list[str]] = {"node": match}
             for ele in config["data"]:
                 seen_text = set()
+                ele_values: list[str] = []
                 for definition in config["data"][ele]:
                     bs_attrs = parse_configs(definition)
                     new_matches = match.find_all(
                         bs_attrs["name"] if bs_attrs["name"] else None,
-                        bs_attrs["attrs"] if bs_attrs["attrs"] else None,
+                        bs_attrs["attrs"] if bs_attrs["attrs"] else {"class": None},
                     )
-                    if new_matches:
-                        response_addition[ele] = []
                     for new_match in new_matches:
                         text = new_match.get_text()
                         if text in seen_text:
                             continue
                         seen_text.add(text)
-                        response_addition[ele].append(text)
+                        ele_values.append(text)
+                if ele_values:
+                    response_addition[ele] = ele_values
             responses.append(response_addition)
     else:
         for match in matches:
@@ -311,7 +314,7 @@ def handle_tables(config, soup):
                         bs_attrs = parse_configs(definition)
                         new_matches = match.find_all(
                             bs_attrs["name"] if bs_attrs["name"] else None,
-                            bs_attrs["attrs"] if bs_attrs["attrs"] else None,
+                            bs_attrs["attrs"] if bs_attrs["attrs"] else {"class": None},
                         )
                         if new_matches:
                             response_addition[ele] = []
