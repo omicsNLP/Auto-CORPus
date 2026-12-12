@@ -19,6 +19,24 @@ from .section import (
 )
 
 
+def try_get_text(
+    soup: BeautifulSoup | Tag, name: str, attrs: dict[str, str] | None = None
+) -> str:
+    """Find a tag in a BeautifulSoup object and return its text, or an empty string.
+
+    Args:
+        soup: BeautifulSoup or Tag object to search within.
+        name: Tag name to find.
+        attrs: Optional dictionary of tag attributes to match.
+
+    Returns:
+        The text content of the first matching tag, or an empty string if not found.
+    """
+    if result := soup.find(name, attrs or {}):
+        return result.text
+    return ""
+
+
 def replace_spaces_and_newlines(input_string: str) -> str:
     """Replace multiple spaces and newline characters in a string with a single space.
 
@@ -256,22 +274,15 @@ def convert_xml_to_json(path):
         # If the 'license-p' tag is not found or has no content, assign an empty string
         license_xml = ""
 
-    # Check if an 'article-id' tag with the attribute 'pub-id-type' equal to 'pmid' exists in the soup
+    # Extract the text content of the 'article-id' tag with 'pub-id-type' set to 'pmid'
     ### no check for unicode or hexacode or XML tags
-    if soup.find("article-id", {"pub-id-type": "pmid"}) is not None:
-        # Extract the text content of the 'article-id' tag with 'pub-id-type' set to 'pmid'
-        pmid_xml = soup.find("article-id", {"pub-id-type": "pmid"}).text
-    else:
-        # If the tag is not found, assign an empty string as the default value
-        pmid_xml = ""
+    pmid_xml = try_get_text(soup, "article-id", {"pub-id-type": "pmid"})
 
     # Check if an 'article-id' tag with the attribute 'pub-id-type' equal to 'pmcid' exists in the soup
     ### no check for unicode or hexacode or XML tags
-    if soup.find("article-id", {"pub-id-type": "pmcid"}) is not None:
-        # Extract the text content of the 'article-id' tag and prepend 'PMC' to it
-        pmcid_xml = "PMC" + soup.find("article-id", {"pub-id-type": "pmcid"}).text
-        # Old PMC files does not include PMC when the new ones include PMC
-        pmcid_xml = pmcid_xml.replace("PMCPMC", "PMC")
+    if pmcid := try_get_text(soup, "article-id", {"pub-id-type": "pmcid"}):
+        # Prepend 'PMC' to the extracted PMCID (old PMC files omit the prefix)
+        pmcid_xml = ("PMC" + pmcid).replace("PMCPMC", "PMC")
 
         # Construct the PMC article URL using the extracted PMCID
         pmc_link = f"https://www.ncbi.nlm.nih.gov/pmc/articles/{pmcid_xml}/"
@@ -280,14 +291,9 @@ def convert_xml_to_json(path):
         pmcid_xml = ""
         pmc_link = ""
 
-    # Check if an 'article-id' tag with the attribute 'pub-id-type' equal to 'doi' exists in the soup
+    # Extract the text content of the 'article-id' tag with 'pub-id-type' set to 'doi'
     ### no check for unicode or hexacode or XML tags
-    if soup.find("article-id", {"pub-id-type": "doi"}) is not None:
-        # Extract the text content of the 'article-id' tag with 'pub-id-type' set to 'doi'
-        doi_xml = soup.find("article-id", {"pub-id-type": "doi"}).text
-    else:
-        # If the tag is not found, assign an empty string to the 'doi_xml' variable
-        doi_xml = ""
+    doi_xml = try_get_text(soup, "article-id", {"pub-id-type": "doi"})
 
     # Check if the 'journal-title' tag exists within 'front', and if it contains valid text i.e. not none after removing the character present between < and > to remove XML tag from the content
     ### no check for unicode or hexacode
@@ -311,15 +317,9 @@ def convert_xml_to_json(path):
 
     # Check if the 'accepted' date is found within 'date', and if it contains a 'year' tag
     ### no check for unicode or hexacode or XML tags
-    if soup.find("date", {"date-type": "accepted"}) is not None:
-        if soup.find("date", {"date-type": "accepted"}).find("year") is not None:
-            # Extract the text content of the 'year' tag if found
-            year_xml = soup.find("date", {"date-type": "accepted"}).find("year").text
-        else:
-            # If 'year' is missing, assign an empty string
-            year_xml = ""
+    if accepted_date := soup.find("date", {"date-type": "accepted"}):
+        year_xml = try_get_text(accepted_date, "year")
     else:
-        # If 'accepted' date is missing, assign an empty string
         year_xml = ""
 
     # Initialize variables to store the offset, text, and tag-related information
@@ -1648,56 +1648,29 @@ def convert_xml_to_json(path):
     for ref in ref_tags:
         # Check if the <ref> tag contains an 'element-citation' tag with a publication type of 'journal', we can parse this format one when the other citation formats will not be parsed
         if ref.find("element-citation", {"publication-type": "journal"}) is not None:
-            # Extract the label, which may or may not exist
-            label = ref.label.text if ref.label else ""
-
-            # Extract the article title, which may or may not exist
-            article_title = (
-                ref.find("article-title").text if ref.find("article-title") else ""
-            )
-
-            # Extract the source (journal name), which may or may not exist
-            source = ref.source.text if ref.source else ""
-
-            # Extract the year of publication, which may or may not exist
-            year = ref.year.text if ref.year else ""
-
-            # Extract the volume of the publication, which may or may not exist
-            volume = ref.volume.text if ref.volume else ""
-
-            # Extract the DOI, if available
-            doi = (
-                ref.find("pub-id", {"pub-id-type": "doi"}).text
-                if ref.find("pub-id", {"pub-id-type": "doi"})
-                else ""
-            )
-
-            # Extract the PMID, if available
-            pmid = (
-                ref.find("pub-id", {"pub-id-type": "pmid"}).text
-                if ref.find("pub-id", {"pub-id-type": "pmid"})
-                else ""
-            )
+            # Extract citation fields, which may or may not exist
+            label = try_get_text(ref, "label")
+            article_title = try_get_text(ref, "article-title")
+            source = try_get_text(ref, "source")
+            year = try_get_text(ref, "year")
+            volume = try_get_text(ref, "volume")
+            doi = try_get_text(ref, "pub-id", {"pub-id-type": "doi"})
+            pmid = try_get_text(ref, "pub-id", {"pub-id-type": "pmid"})
 
             # Initialize an empty list to store the authors
             authors = []
 
             # Check if there is a <person-group> tag for authors
-            if ref.find("person-group", {"person-group-type": "author"}) is not None:
-                author_group = ref.find("person-group", {"person-group-type": "author"})
-
+            if author_group := ref.find(
+                "person-group", {"person-group-type": "author"}
+            ):
                 # Loop through all <name> tags in the author group
-                if len(author_group.find_all("name")) > 0:
-                    for name in author_group.find_all("name"):
-                        surname = name.surname.text  # Extract the surname of the author
-                        given_names = (
-                            name.find("given-names").text
-                            if name.find("given-names")
-                            else ""
-                        )  # Extract given names, if available
-                        authors.append(
-                            f"{given_names} {surname}"
-                        )  # Append the author's name to the authors list
+                for name in author_group.find_all("name"):
+                    surname = name.surname.text  # Extract the surname of the author
+                    given_names = try_get_text(name, "given-names")
+                    authors.append(
+                        f"{given_names} {surname}"
+                    )  # Append the author's name to the authors list
 
             # Check for the presence of <etal> (et al.)
             etal_tag = ref.find("etal")
