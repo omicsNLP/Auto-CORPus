@@ -452,7 +452,7 @@ def get_table_json(
                     superrow_idx.append(first_col.index(i))
                 n_cols = len(table_2d[0])
                 for idx, val in zip(superrow_idx, section_names):
-                    table_2d = table_2d[:idx] + [[val] * n_cols] + table_2d[idx:]
+                    table_2d = [*table_2d[:idx], [val] * n_cols, *table_2d[idx:]]
                 # update superrow_idx after superrow insertion
                 superrow_idx = []
                 first_col = [row[0] for row in table_2d]
