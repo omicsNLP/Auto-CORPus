@@ -12,6 +12,7 @@ from autocorpus.config import DefaultConfig
 from autocorpus.file_processing import process_file
 
 from .conftest import DATA_PATH
+from .pdf_comparison import assert_pdf_output_similar
 
 
 def _get_html_test_data_paths(subfolder: str):
@@ -120,13 +121,33 @@ def test_xml(data_path: Path, input_file: str) -> None:
 
 @pytest.mark.skip_ci_macos
 @pytest.mark.parametrize(
-    "input_file, config",
+    "input_file, config, required_phrases",
     [
-        ("Supplementary/PDF/tp-10-08-2123-coif.pdf", DefaultConfig.PMC.load_config()),
+        (
+            "Supplementary/PDF/tp-10-08-2123-coif.pdf",
+            DefaultConfig.PMC.load_config(),
+            # The answers in each of the 10 authors' conflict of interest forms
+            [
+                "A Novel ENG mutation",  # Manuscript title
+                "Yes ✔ No",  # Answers to sections 2-4
+                "✔ No other relationships",  # Answer to section 5
+                "has nothing to disclose",  # Disclosure statement
+            ],
+        ),
     ],
 )
-def test_pdf_to_bioc(data_path: Path, input_file: str, config: dict[str, Any]) -> None:
-    """Test the conversion of a PDF file to a BioC format."""
+def test_pdf_to_bioc(
+    data_path: Path,
+    input_file: str,
+    config: dict[str, Any],
+    required_phrases: list[str],
+) -> None:
+    """Test the conversion of a PDF file to a BioC format.
+
+    PDF extraction uses ML models whose output varies slightly between machines, so
+    the output is compared approximately (see pdf_comparison.py), along with checks
+    that key content is present.
+    """
     pdf_path = data_path / input_file
     expected_output_path = pdf_path.parent / "Expected Output" / pdf_path.name
     with open(
@@ -148,8 +169,9 @@ def test_pdf_to_bioc(data_path: Path, input_file: str, config: dict[str, Any]) -
 
     _make_reproducible(new_bioc, expected_bioc, new_tables, expected_tables)
 
-    assert new_bioc == expected_bioc
-    assert new_tables == expected_tables
+    assert_pdf_output_similar(
+        new_bioc, expected_bioc, new_tables, expected_tables, required_phrases
+    )
 
 
 @pytest.mark.skip_ci_macos
