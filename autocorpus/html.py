@@ -184,10 +184,22 @@ def _extend_tables_documents(
     return documents
 
 
+def _normalise_table_text(value: str | list[str] | None) -> str:
+    """Normalise a table text field (title, caption, or footer) to a string."""
+    if isinstance(value, list):
+        return ". ".join(value)
+    return value or ""
+
+
 def _merge_tables_with_empty_tables(
     documents: list[dict[str, Any]], empty_tables: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
     """Extends the list of tables documents with empty tables, ensuring titles are set.
+
+    Empty tables (e.g. stubs for linked tables or image-only tables without a
+    ``<tbody>``) are matched to parsed table documents by their ``Table <id>.``
+    prefix when the target document does not already belong to a different table.
+    Any empty table that cannot be matched to a parsed table logs a warning.
 
     Args:
         documents: The original list of documents to be extended.
@@ -197,27 +209,35 @@ def _merge_tables_with_empty_tables(
         A list of documents with titles and captions from empty tables merged in.
     """
 
-    def _set_table_passage(passages, section_name, iao_name, iao_id, text):
-        set_new = False
+    def _get_table_title(document: dict[str, Any]) -> str:
+        for passage in document.get("passages", []):
+            if passage.get("infons", {}).get("section_title_1") == "table_title":
+                return str(passage.get("text", ""))
+        return ""
+
+    def _set_table_passage(
+        passages: list[dict[str, Any]],
+        section_name: str,
+        iao_name: str,
+        iao_id: str,
+        text: str,
+    ) -> list[dict[str, Any]]:
         for passage in passages:
-            if passage["infons"]["section_type"][0]["section_name"] == section_name:
+            if passage.get("infons", {}).get("section_title_1") == section_name:
                 passage["text"] = text
-                set_new = True
-        if set_new:
-            return passages
-        return {
-            "offset": 0,
-            "infons": {
-                "section_type": [
-                    {
-                        "section_name": section_name,
-                        "iao_name": iao_name,
-                        "iao_id": iao_id,
-                    }
-                ]
-            },
-            "text": text,
-        }
+                return passages
+        passages.append(
+            {
+                "offset": 0,
+                "infons": {
+                    "section_title_1": section_name,
+                    "iao_name_1": iao_name,
+                    "iao_id_1": iao_id,
+                },
+                "text": text,
+            }
+        )
+        return passages
 
     seen_ids: dict[int, str] = {}
     for i, table in enumerate(documents):
@@ -225,11 +245,20 @@ def _merge_tables_with_empty_tables(
             seen_ids[i] = f"Table {table['id']}."
 
     for table in empty_tables:
-        for seen_id in seen_ids:
-            if not table["title"].startswith(seen_ids[seen_id]):
+        title = _normalise_table_text(table.get("title"))
+        caption = _normalise_table_text(table.get("caption"))
+        footer = _normalise_table_text(table.get("footer"))
+        matched = False
+
+        for seen_id, prefix in seen_ids.items():
+            if not title.startswith(prefix):
+                continue
+            existing_title = _get_table_title(documents[seen_id])
+            if existing_title and not existing_title.startswith(prefix):
                 continue
 
-            if title := table.get("title"):
+            matched = True
+            if title:
                 documents[seen_id]["passages"] = _set_table_passage(
                     documents[seen_id]["passages"],
                     "table_title",
@@ -237,22 +266,30 @@ def _merge_tables_with_empty_tables(
                     "IAO:0000305",
                     title,
                 )
-            if caption := table.get("caption"):
+            if caption:
                 documents[seen_id]["passages"] = _set_table_passage(
-                    documents[seen_id],
+                    documents[seen_id]["passages"],
                     "table_caption",
                     "caption",
                     "IAO:0000304",
                     caption,
                 )
-            if footer := table.get("footer"):
+            if footer:
                 documents[seen_id]["passages"] = _set_table_passage(
-                    documents[seen_id],
+                    documents[seen_id]["passages"],
                     "table_footer",
                     "caption",
                     "IAO:0000304",
                     footer,
                 )
+
+        if not matched:
+            table_label = title or "Untitled table"
+            logger.warning(
+                f"Table '{table_label}' could not be converted to JSON "
+                "(no HTML table body found)."
+            )
+
     return documents
 
 
