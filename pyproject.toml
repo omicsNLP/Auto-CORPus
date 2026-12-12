@@ -44,27 +44,27 @@ openpyxl = "^3.1.5"
 pdf = ["marker-pdf"]
 
 [tool.poetry.group.dev.dependencies]
-pytest = "^8.3.2"
+pytest = ">=8.3.2,<10.0.0"
 pytest-cov = ">=5,<8"
 pytest-mock = "^3.14.0"
 ruff = ">=0.7.1,<0.15.0"
 pre-commit = "^4.2.0"
 jsonschema = "^4.23.0"
-mypy = "^1.15.0"
+mypy = ">=1.15,<3.0"
 types-beautifulsoup4 = "^4.12.0.20250204"
 types-regex = ">=2024.11.6.20250318,<2026.0.0.0"
 types-tqdm = "^4.67.0.20250319"
 types-jsonschema = "^4.23.0.20241208"
-types-pywin32 = ">=310.0.0.20250516,<312.0.0.0"
+types-pywin32 = ">=310.0.0.20250516,<313.0.0.0"
 lxml-stubs = "^0.5.1"
 pandas-stubs = "^2.2.3.250308"
 pytest-xdist = {extras = ["psutil"], version = "^3.6.1"}
 
 [tool.poetry.group.docs.dependencies]
 mkdocs = "^1.6.0"
-mkdocstrings = ">=0.26.2,<0.31.0"
+mkdocstrings = ">=0.26.2,<1.1.0"
 mkdocstrings-python = "^1.12.2"
-mkdocs-gen-files = "^0.5.0"
+mkdocs-gen-files = ">=0.5,<0.7"
 mkdocs-literate-nav = "^0.6.1"
 mkdocs-section-index = "^0.3.9"
 mkdocs-material = "^9.5.42"
